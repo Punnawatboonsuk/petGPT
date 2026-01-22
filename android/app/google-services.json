@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "853422172838",
+    "project_id": "petgpt-322de",
+    "storage_bucket": "petgpt-322de.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:853422172838:android:c4ce720c8ee211a6da6267",
+        "android_client_info": {
+          "package_name": "com.example.mobile_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDR5tTW2RmnAWyUnvWgMN70YB5iSkf8dw8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
