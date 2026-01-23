@@ -1,20 +1,33 @@
 import 'package:firebase_auth/firebase_auth.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
   // ฟังก์ชันสมัครสมาชิก (Register)
   Future<User?> registerWithEmail(String email, String password) async {
     try {
+      // Step 1: สร้างบัญชีใน Auth (รับบัตรผ่าน)
       UserCredential result = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
-      return result.user;
+
+      User? user = result.user;
+
+      if (user != null) {
+        // Step 2: สร้าง "แฟ้มประวัติ" ใน Firestore ทันที!
+        // ใช้ uid จาก Auth เป็นชื่อ Document เพื่อให้เชื่อมโยงกันง่าย
+        await _db.collection('users').doc(user.uid).set({
+          'email': email,
+          'createdAt': FieldValue.serverTimestamp(), // เก็บวันที่สมัคร
+          'displayName': 'User', // ตั้งชื่อเล่นเริ่มต้นไปก่อน
+          // ยังไม่ต้องสร้าง 'pets' ตรงนี้ก็ได้ เดี๋ยวไปสร้างตอนกดเพิ่มสัตว์เลี้ยง
+        });
+      }
+
+      return user;
     } on FirebaseAuthException catch (e) {
-      // จัดการ Error เช่น อีเมลซ้ำ, รหัสผ่านสั้นไป
-      print('Error Register: ${e.message}');
-      rethrow; // โยน Error กลับไปให้หน้า UI แสดงผล
+      rethrow;
     }
   }
 
@@ -27,7 +40,6 @@ class AuthService {
       );
       return result.user;
     } on FirebaseAuthException catch (e) {
-      print('Error Login: ${e.message}');
       rethrow;
     }
   }

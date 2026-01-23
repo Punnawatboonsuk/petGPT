@@ -51,8 +51,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_isLogin ? 'ยินดีต้อนรับกลับ!' : 'สมัครสมาชิกสำเร็จ!')),
         );
-        // TODO: ตรงนี้เดี๋ยวเราจะใส่คำสั่งให้เปลี่ยนหน้าไปหน้า Home
-        // Navigator.of(context).pushReplacement(MaterialPageRoute(...));
+        
       }
 
     } catch (e) {
