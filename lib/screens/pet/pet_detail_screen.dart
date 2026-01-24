@@ -1,0 +1,436 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
+
+class PetDetailScreen extends StatefulWidget {
+  final String petId;
+ 
+
+  const PetDetailScreen({super.key, required this.petId});
+
+  @override
+  State<PetDetailScreen> createState() => _PetDetailScreenState();
+}
+
+class _PetDetailScreenState extends State<PetDetailScreen> {
+  bool _isEditing = false;
+  final _formKey = GlobalKey<FormState>();
+  
+  // Controllers
+  final _nameCtrl = TextEditingController();
+  final _ageCtrl = TextEditingController();
+  final _weightCtrl = TextEditingController();
+  final _speciesCtrl = TextEditingController();
+  final _breedCtrl = TextEditingController();
+  
+  File? _newImageFile;
+
+  // สี Note (เหมือนเดิม)
+  final List<Color> _noteColors = [
+    Colors.yellow[100]!, Colors.blue[100]!, Colors.green[100]!, Colors.pink[100]!, Colors.orange[100]!,
+  ];
+
+  // ฟังก์ชันเริ่มโหมดแก้ไข (Populate Data)
+  void _startEditing(Map<String, dynamic> data) {
+    setState(() {
+      _nameCtrl.text = data['name'] ?? '';
+      _ageCtrl.text = (data['age'] ?? 0).toString();
+      _weightCtrl.text = (data['weight'] ?? 0.0).toString();
+      _speciesCtrl.text = data['species'] ?? '';
+      _breedCtrl.text = data['breed'] ?? '';
+      _isEditing = true;
+    });
+  }
+
+  // ฟังก์ชันบันทึกข้อมูล (Update)
+  Future<void> _updateProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+    
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      
+      // เตรียมข้อมูลที่จะอัปเดต
+      Map<String, dynamic> updateData = {
+        'name': _nameCtrl.text,
+        'age': int.tryParse(_ageCtrl.text) ?? 0,
+        'weight': double.tryParse(_weightCtrl.text) ?? 0.0,
+        'species': _speciesCtrl.text,
+        'breed': _breedCtrl.text,
+      };
+
+      // ถ้ามีการเปลี่ยนรูป
+      if (_newImageFile != null) {
+        final String fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final storageRef = FirebaseStorage.instance.ref().child('pets/${user!.uid}/$fileName');
+        await storageRef.putFile(_newImageFile!);
+        final imageUrl = await storageRef.getDownloadURL();
+        updateData['imageUrl'] = imageUrl;
+      }
+
+      // อัปเดตลง Firestore
+      await FirebaseFirestore.instance
+          .collection('users').doc(user!.uid)
+          .collection('pets').doc(widget.petId)
+          .update(updateData);
+
+      setState(() {
+        _isEditing = false;
+        _newImageFile = null; // ล้างรูปที่เลือกค้างไว้
+      });
+      
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('อัปเดตข้อมูลเรียบร้อย!')));
+
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('เกิดข้อผิดพลาด: $e')));
+    }
+  }
+  // ... (โค้ดเดิม) ...
+
+  // แก้ไขฟังก์ชันนี้ครับ (รับ docId และ ข้อมูลเก่า เข้ามาเป็น Optional)
+  void _showNoteDialog({String? noteId, Map<String, dynamic>? currentData}) {
+    // ถ้ามีข้อมูลเก่าส่งมา (โหมดแก้ไข) ให้ใช้ข้อมูลนั้น ถ้าไม่มี (โหมดเพิ่ม) ให้เป็นค่าว่าง
+    String title = currentData?['title'] ?? '';
+    String content = currentData?['content'] ?? '';
+    int selectedColorIndex = 0;
+
+    // หา index ของสีเดิม (ถ้ามี)
+    if (currentData != null) {
+      int colorValue = currentData['color'];
+      // วนลูปหาว่าสีเดิมตรงกับ index ไหนใน palette ของเรา
+      // ignore: deprecated_member_use
+      selectedColorIndex = _noteColors.indexWhere((c) => c.value == colorValue);
+      if (selectedColorIndex == -1) selectedColorIndex = 0; // กันพลาด
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              // เปลี่ยนชื่อหัวข้อตามโหมด
+              title: Text(noteId == null ? "แปะโน้ตใหม่ 📌" : "แก้ไขโน้ต ✏️"),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField( // เปลี่ยนเป็น TextFormField เพื่อให้ใส่ initialValue ได้ง่าย
+                      initialValue: title,
+                      decoration: const InputDecoration(labelText: "หัวข้อ", hintText: "เช่น อาหารที่ชอบ"),
+                      onChanged: (v) => title = v,
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      initialValue: content,
+                      decoration: const InputDecoration(labelText: "รายละเอียด", border: OutlineInputBorder()),
+                      maxLines: 3,
+                      onChanged: (v) => content = v,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text("เลือกสีโพสต์อิท:"),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: List.generate(_noteColors.length, (index) {
+                        return GestureDetector(
+                          onTap: () {
+                            setDialogState(() => selectedColorIndex = index);
+                          },
+                          child: CircleAvatar(
+                            backgroundColor: _noteColors[index],
+                            radius: 18,
+                            child: selectedColorIndex == index
+                                ? const Icon(Icons.check, color: Colors.black54, size: 20)
+                                : null,
+                          ),
+                        );
+                      }),
+                    )
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("ยกเลิก"),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    if (title.trim().isEmpty) return;
+
+                    final user = FirebaseAuth.instance.currentUser;
+                    if (user != null) {
+                      final collection = FirebaseFirestore.instance
+                          .collection('users').doc(user.uid)
+                          .collection('pets').doc(widget.petId)
+                          .collection('notes');
+
+                      if (noteId == null) {
+                        // --- โหมดเพิ่ม (Add) ---
+                        await collection.add({
+                            'title': title,
+                            'content': content,
+                            'color': _noteColors[selectedColorIndex].value,
+                            'createdAt': FieldValue.serverTimestamp(),
+                          });
+                      } else {
+                        // --- โหมดแก้ไข (Update) ---
+                        await collection.doc(noteId).update({
+                            'title': title,
+                            'content': content,
+                            'color': _noteColors[selectedColorIndex].value,
+                            // ไม่ต้อง update createdAt จะได้รู้ว่าสร้างเมื่อไหร่
+                          });
+                      }
+                      
+                      if (context.mounted) Navigator.pop(context);
+                    }
+                  },
+                  child: Text(noteId == null ? "แปะโน้ต" : "บันทึกแก้ไข"),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // เพิ่มฟังก์ชันลบ (Delete) แยกออกมาเพื่อความสะอาด
+  Future<void> _deleteNote(String noteId) async {
+    final user = FirebaseAuth.instance.currentUser;
+    await FirebaseFirestore.instance
+        .collection('users').doc(user!.uid)
+        .collection('pets').doc(widget.petId)
+        .collection('notes').doc(noteId)
+        .delete();
+    
+    if(mounted) {
+       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ลบโน้ตเรียบร้อย')));
+    }
+  }
+
+ @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    // StreamBuilder ตัวหลักของหน้า: ดึงข้อมูลน้องจาก ID
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('users').doc(user!.uid)
+          .collection('pets').doc(widget.petId)
+          .snapshots(),
+      builder: (context, snapshot) {
+        // 1. Loading
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+
+        // 2. Error หรือ ไม่เจอข้อมูล
+        if (!snapshot.hasData || !snapshot.data!.exists) {
+          return const Scaffold(body: Center(child: Text("ไม่พบข้อมูลสัตว์เลี้ยง")));
+        }
+
+        // 3. ได้ข้อมูลมาแล้ว!
+        var petData = snapshot.data!.data() as Map<String, dynamic>;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(petData['name'] ?? "รายละเอียด"),
+            actions: [
+              IconButton(
+                icon: Icon(_isEditing ? Icons.save : Icons.edit),
+                onPressed: () {
+                  if (_isEditing) {
+                    _updateProfile(); // บันทึก
+                  } else {
+                    _startEditing(petData); // เริ่มแก้ไข (เอาข้อมูลปัจจุบันยัดใส่ Controller)
+                  }
+                },
+              )
+            ],
+          ),
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                // ส่งข้อมูลที่เพิ่งโหลดได้ไปให้ Widget สร้างหน้าจอ
+                _buildProfileHeader(petData),
+
+                const Divider(thickness: 10, color: Colors.grey),
+
+                // --- ส่วน Notes (เหมือนเดิม) ---
+                // ... (ส่วน UI ของ Notes เหมือนเดิม ใช้ StreamBuilder ดึง notes) ...
+                // ... (แต่ระวัง: ตรงนี้ต้องใช้ widget.petId ในการดึง sub-collection) ...
+                 Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text("📌 บันทึกช่วยจำ", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(
+                          icon: const Icon(Icons.add_box, color: Colors.blue, size: 30),
+                          // แก้ตรงนี้ครับ! ให้เรียกฟังก์ชัน _showAddNoteDialog
+                          onPressed: _showNoteDialog, 
+                        )
+                    ],
+                  ),
+                ),
+                
+                // Stream แสดง Note
+                StreamBuilder<QuerySnapshot>(
+                  stream: FirebaseFirestore.instance
+                      .collection('users').doc(user.uid)
+                      .collection('pets').doc(widget.petId)
+                      .collection('notes')
+                      .orderBy('createdAt', descending: true)
+                      .snapshots(),
+                  builder: (context, noteSnapshot) {
+                      if (!noteSnapshot.hasData) return const SizedBox();
+                      final notes = noteSnapshot.data!.docs;
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: notes.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2, childAspectRatio: 1.2, crossAxisSpacing: 10, mainAxisSpacing: 10,
+                        ),
+                        itemBuilder: (context, index) {
+  var noteData = notes[index].data() as Map<String, dynamic>;
+  String noteId = notes[index].id; // ดึง ID ของโน้ตมาด้วย
+
+  return InkWell( // ใช้ InkWell หรือ GestureDetector เพื่อดักจับการกด
+    // 1. กดแตะธรรมดา -> แก้ไข
+    onTap: () {
+      _showNoteDialog(noteId: noteId, currentData: noteData);
+    },
+    // 2. กดค้าง -> ลบ
+    onLongPress: () {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("ลบโน้ต?"),
+          content: Text("ต้องการลบโน้ต '${noteData['title']}' ใช่หรือไม่?"),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("ยกเลิก"),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx); // ปิด Dialog ถามก่อน
+                _deleteNote(noteId); // สั่งลบจริง
+              },
+              child: const Text("ลบ", style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
+      );
+    },
+    child: Card(
+      color: Color(noteData['color']),
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              noteData['title'], 
+              style: const TextStyle(fontWeight: FontWeight.bold),
+              maxLines: 1, 
+              overflow: TextOverflow.ellipsis
+            ),
+            const SizedBox(height: 5),
+            Expanded(
+              child: Text(
+                noteData['content'], 
+                style: const TextStyle(fontSize: 12),
+                overflow: TextOverflow.fade,
+              )
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+},
+                      );
+                  },
+                ),
+                const SizedBox(height: 50),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Widget แสดงข้อมูลส่วนหัว (รับ data เข้ามา)
+  Widget _buildProfileHeader(Map<String, dynamic> data) {
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            // รูปโปรไฟล์
+            GestureDetector(
+              onTap: _isEditing ? () async {
+                  // Logic เลือกรูป
+                  final picker = ImagePicker();
+                  final picked = await picker.pickImage(source: ImageSource.gallery);
+                  if (picked != null) setState(() => _newImageFile = File(picked.path));
+              } : null,
+              child: Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 60,
+                    backgroundColor: Colors.grey[200],
+                    backgroundImage: _newImageFile != null 
+                        ? FileImage(_newImageFile!) as ImageProvider
+                        : (data['imageUrl'] != null && data['imageUrl'].isNotEmpty)
+                            ? NetworkImage(data['imageUrl'])
+                            : null,
+                    child: (_newImageFile == null && (data['imageUrl'] == null || data['imageUrl'].isEmpty))
+                        ? const Icon(Icons.pets, size: 50, color: Colors.grey) : null,
+                  ),
+                  if (_isEditing)
+                    const Positioned(bottom: 0, right: 0, child: CircleAvatar(child: Icon(Icons.camera_alt))),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ชื่อ (ถ้า Edit ให้โชว์ TextField, ถ้าไม่ Edit ให้โชว์ Text ธรรมดา)
+            _isEditing 
+                ? TextFormField(controller: _nameCtrl, textAlign: TextAlign.center, decoration: const InputDecoration(hintText: 'ชื่อน้อง'))
+                : Text(data['name'], style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+
+            const SizedBox(height: 10),
+             _isEditing 
+                ? Row(children: [Expanded(child: TextFormField(controller: _speciesCtrl, decoration: const InputDecoration(labelText: 'ชนิด'))), const SizedBox(width: 10), Expanded(child: TextFormField(controller: _breedCtrl, decoration: const InputDecoration(labelText: 'สายพันธุ์')))])
+                : Text("${data['species'] ?? '-'}  •  ${data['breed'] ?? '-'}", style: TextStyle(color: Colors.grey[600])),
+
+            const SizedBox(height: 10),
+
+            _isEditing
+                ? Row(children: [Expanded(child: TextFormField(controller: _ageCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'อายุ'))), const SizedBox(width: 10), Expanded(child: TextFormField(controller: _weightCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'น้ำหนัก')))])
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Chip(label: Text("อายุ: ${data['age']} ปี")),
+                      const SizedBox(width: 10),
+                      Chip(label: Text("น้ำหนัก: ${data['weight']} กก.")),
+                    ],
+                  ),
+          ],
+        ),
+      ),
+    );
+  }
+}

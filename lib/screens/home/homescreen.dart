@@ -1,51 +1,189 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '/services/auth_service.dart';
-import '/screens/pet/add_pet_screen.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../services/auth_service.dart';
+import '../pet/add_pet_screen.dart';
+import '../pet/pet_detail_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
+  
+ 
 
   @override
   Widget build(BuildContext context) {
-    // ดึงข้อมูล User คนปัจจุบันออกมา
     final user = FirebaseAuth.instance.currentUser;
     final authService = AuthService();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("รายการสัตว์เลี้ยง"),
-        actions: [
-          // ปุ่ม Logout
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
+        title: const Text("สัตว์เลี้ยงของฉัน"),
+        centerTitle: true,
+        // 1. ปุ่ม Logout ย้ายมาด้านซ้าย (Leading)
+        leading: IconButton(
+          icon: const Icon(Icons.logout, color: Colors.red),
+          tooltip: 'ออกจากระบบ',
+          onPressed: () async {
+            // ใส่ Dialog ยืนยันก่อนออก เพื่อ UX ที่ดี
+            bool confirm = await showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('ยืนยัน'),
+                content: const Text('ต้องการออกจากระบบหรือไม่?'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('ยกเลิก'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('ออก'),
+                  ),
+                ],
+              ),
+            ) ?? false;
+
+            if (confirm) {
               await authService.signOut();
-              // ไม่ต้องสั่ง Navigate.pop นะครับ เดี๋ยว main.dart จัดการเอง
+            }
+          },
+        ),
+        // 2. ปุ่มเพิ่มสัตว์เลี้ยง ย้ายไปด้านขวา (Actions)
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_circle, size: 30, color: Colors.green),
+            tooltip: 'เพิ่มสัตว์เลี้ยง',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AddPetScreen()),
+              );
             },
           ),
+          const SizedBox(width: 10), // เว้นระยะขอบขวานิดนึง
         ],
       ),
-      body: Center(
+      
+      // 3. ส่วนแสดงผล (StreamBuilder)
+      body: StreamBuilder<QuerySnapshot>(
+        // เชื่อมต่อกับ Collection 'pets' ของ User คนปัจจุบัน
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(user?.uid)
+            .collection('pets')
+            .orderBy('createdAt', descending: true) // เรียงตามเวลาที่สร้าง (ใหม่สุดขึ้นก่อน)
+            .snapshots(),
+        builder: (context, snapshot) {
+          // กรณี 1: กำลังโหลดข้อมูล
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          // กรณี 2: เกิด Error
+          if (snapshot.hasError) {
+            return Center(child: Text("เกิดข้อผิดพลาด: ${snapshot.error}"));
+          }
+
+          // กรณี 3: โหลดเสร็จแล้ว แต่ไม่มีข้อมูล (ยังไม่เคยเพิ่มสัตว์เลี้ยง)
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Icon(Icons.pets, size: 80, color: Colors.grey),
+                  SizedBox(height: 10),
+                  Text("ยังไม่มีสัตว์เลี้ยง", style: TextStyle(fontSize: 18, color: Colors.grey)),
+                  Text("กดปุ่ม + มุมขวาบนเพื่อเพิ่มน้อง", style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            );
+          }
+
+          // กรณี 4: มีข้อมูล -> แสดงเป็น GridView
+          final pets = snapshot.data!.docs;
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(10),
+            // กำหนดให้แสดงแถวละ 2 บล็อก
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10, // ระยะห่างแนวนอน
+              mainAxisSpacing: 10,  // ระยะห่างแนวตั้ง
+              childAspectRatio: 0.8, // สัดส่วน กว้าง:สูง ของการ์ด (0.8 คือสูงกว่ากว้างนิดหน่อย)
+            ),
+            itemCount: pets.length,
+            itemBuilder: (context, index) {
+              // ดึงข้อมูลของน้องแต่ละตัวออกมา
+              var petData = pets[index].data() as Map<String, dynamic>;
+              String petId = pets[index].id; // เก็บ ID ไว้ใช้ตอนกดเข้าไปดูรายละเอียด
+              
+              return _buildPetCard(context, petData, petId);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  // แยก Widget การ์ดออกมา เพื่อให้โค้ดอ่านง่าย
+  Widget _buildPetCard(BuildContext context, Map<String, dynamic> data, String petId) {
+    return Card(
+      elevation: 4, // ความนูนของการ์ด
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      clipBehavior: Clip.antiAlias, // ตัดขอบรูปให้มนตามการ์ด
+      child: InkWell(
+        // ฟังก์ชันเมื่อกดที่การ์ด
+        onTap: () {
+          Navigator.push(
+           context,
+          MaterialPageRoute(
+        builder: (context) => PetDetailScreen(
+        petId: petId,      // ส่ง ID ไปเพื่อดึง Sub-collection
+      ),
+    ),
+  );
+},
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.pets, size: 80, color: Colors.orange),
-            const SizedBox(height: 20),
-            const Text(
-              "ยินดีต้อนรับเจ้าของสัตว์เลี้ยง!",
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            // ส่วนรูปภาพ (Expanded เพื่อให้กินพื้นที่ส่วนใหญ่)
+            Expanded(
+              child: data['imageUrl'] != null && data['imageUrl'].isNotEmpty
+                  ? Image.network(
+                      data['imageUrl'],
+                      fit: BoxFit.cover, // ขยายรูปให้เต็มพื้นที่โดยไม่เสียสัดส่วน
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                      },
+                      errorBuilder: (context, error, stackTrace) {
+                        return const Icon(Icons.broken_image, size: 50, color: Colors.grey);
+                      },
+                    )
+                  : const Icon(Icons.pets, size: 50, color: Colors.grey), // กรณีไม่มีรูป
             ),
-            const SizedBox(height: 10),
-            Text(
-              "เข้าสู่ระบบโดย: ${user?.email}", // แสดง Email เพื่อเช็คความถูกต้อง
-              style: const TextStyle(fontSize: 16, color: Colors.grey),
+            
+            // ส่วนชื่อและข้อมูลย่อ
+            Container(
+              padding: const EdgeInsets.all(10),
+              color: Colors.white,
+              child: Column(
+                children: [
+                  Text(
+                    data['name'] ?? 'ไม่มีชื่อ',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis, // ถ้าชื่อยาวเกินให้ตัด ...
+                  ),
+                  Text(
+                    "${data['species'] ?? '-'} • ${data['age'] ?? 0} ปี",
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 30),
-            ElevatedButton.icon(
-              onPressed: () {Navigator.push(context,MaterialPageRoute(builder: (context) => const AddPetScreen()),);},
-              icon: const Icon(Icons.add),
-              label: const Text("เพิ่มสัตว์เลี้ยงตัวใหม่"),
-            )
           ],
         ),
       ),
