@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
-
+import 'pet_document_screen.dart';
 class PetDetailScreen extends StatefulWidget {
   final String petId;
  
@@ -214,6 +214,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     }
   }
 
+
+
  @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -273,7 +275,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       const Text("📌 บันทึกช่วยจำ", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       IconButton(
                           icon: const Icon(Icons.add_box, color: Colors.blue, size: 30),
-                          // แก้ตรงนี้ครับ! ให้เรียกฟังก์ชัน _showAddNoteDialog
+                          
                           onPressed: _showNoteDialog, 
                         )
                     ],
@@ -360,6 +362,75 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 },
                       );
                   },
+                ),
+
+                const SizedBox(height: 30),
+                const Divider(thickness: 8, color: Colors.grey), // เส้นคั่นหนาๆ
+
+                // --- ส่วนที่ 3: ปุ่มไปหน้าเอกสาร ---
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "📂 แฟ้มเอกสารประจำตัว", 
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)
+                      ),
+                      const SizedBox(height: 15),
+                      
+                      // ตัวปุ่มกด
+                      InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              // ตรวจสอบชื่อไฟล์ import ให้ตรงกับที่คุณสร้างจริงนะครับ
+                              // (เช่น pet_documents_screen.dart หรือ pet_document_screen.dart)
+                              builder: (context) => PetDocumentsScreen(petId: widget.petId),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.indigo[50], // พื้นหลังสีม่วงครามจางๆ
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: Colors.indigo.shade200),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.folder_special, size: 30, color: Colors.indigo),
+                              ),
+                              const SizedBox(width: 15),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "คลังเอกสาร & รูปภาพ", 
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.indigo)
+                                    ),
+                                    Text(
+                                      "เก็บใบวัคซีน, ประวัติการรักษา, ใบเสร็จ", 
+                                      style: TextStyle(fontSize: 12, color: Colors.grey)
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.indigo),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 50),
               ],
