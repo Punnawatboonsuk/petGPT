@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'pet_document_screen.dart';
+import 'chat_screen.dart';
 class PetDetailScreen extends StatefulWidget {
   final String petId;
  
@@ -256,6 +257,23 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
               )
             ],
           ),
+          floatingActionButton: FloatingActionButton.extended(
+  onPressed: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatScreen(
+          petId: widget.petId,
+          // ดึงชื่อน้องจาก snapshot หรือ data ที่มีอยู่
+          petName: _nameCtrl.text.isNotEmpty ? _nameCtrl.text : "น้อง", 
+        ),
+      ),
+    );
+  },
+  label: const Text("ปรึกษา AI"),
+  icon: const Icon(Icons.smart_toy),
+  backgroundColor: Colors.teal,
+),
           body: SingleChildScrollView(
             child: Column(
               children: [
@@ -363,6 +381,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       );
                   },
                 ),
+                
 
                 const SizedBox(height: 30),
                 const Divider(thickness: 8, color: Colors.grey), // เส้นคั่นหนาๆ
