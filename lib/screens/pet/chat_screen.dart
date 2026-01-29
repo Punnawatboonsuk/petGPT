@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart'; // แสดงผล Markdown สวยๆ
 import 'package:image_picker/image_picker.dart';
 import '../../services/ai_service.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 class ChatScreen extends StatefulWidget {
   final String petId;
   final String petName; // รับชื่อน้องมาโชว์ที่หัวข้อ
@@ -89,10 +90,106 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  // ฟังก์ชันสรุปและบันทึก Note
+  Future<void> _summarizeAndSaveNote() async {
+    if (_messages.isEmpty) return;
+
+    // โชว์ Loading
+    showDialog(
+      context: context, 
+      barrierDismissible: false,
+      builder: (c) => const Center(child: CircularProgressIndicator())
+    );
+
+    try {
+      // 1. ให้ AI สรุปข้อมูล
+      final summary = await _aiService.summarizeChat(_messages);
+      
+      // ปิด Loading
+      if (mounted) Navigator.pop(context);
+
+      if (summary == null) return;
+
+      // 2. เด้ง Dialog ให้ User ตรวจสอบ/แก้ไขก่อนบันทึก
+      TextEditingController titleCtrl = TextEditingController(text: "สรุปคำแนะนำจาก AI");
+      TextEditingController contentCtrl = TextEditingController(text: summary);
+
+      if (!mounted) return;
+      
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("บันทึกคำแนะนำ 📌"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: "หัวข้อ", hintText: "เช่น อาการท้องเสีย"),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: contentCtrl,
+                decoration: const InputDecoration(labelText: "รายละเอียด", border: OutlineInputBorder()),
+                maxLines: 4,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context), 
+              child: const Text("ยกเลิก")
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                // 3. บันทึกลง Firestore (collection 'notes' ของน้อง)
+                final user = FirebaseAuth.instance.currentUser;
+                if (user != null) {
+                  await FirebaseFirestore.instance
+                      .collection('users').doc(user.uid)
+                      .collection('pets').doc(widget.petId)
+                      .collection('notes')
+                      .add({
+                        'title': titleCtrl.text,
+                        'content': contentCtrl.text,
+                        'color': 0xFFBBDEFB, // สีฟ้าอ่อน (ค่าสีแบบ int) หรือจะสุ่มสีเอาก็ได้
+                        'createdAt': FieldValue.serverTimestamp(),
+                      });
+                  
+                  if (mounted) {
+                    Navigator.pop(context); // ปิด Dialog
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("บันทึกเรียบร้อย! AI จะจำเรื่องนี้ได้ในครั้งหน้า"))
+                    );
+                  }
+                }
+              },
+              child: const Text("บันทึก"),
+            ),
+          ],
+        ),
+      );
+
+    } catch (e) {
+      if (mounted) Navigator.pop(context); // ปิด Loading ถ้า Error
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("เกิดข้อผิดพลาด: $e")));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('คุยกับผู้ช่วยของ ${widget.petName}')),
+      appBar: AppBar(
+        title: Text('คุยกับผู้ช่วยของ ${widget.petName}'),
+        actions: [
+          // ปุ่มบันทึกสรุป
+          IconButton(
+            icon: const Icon(Icons.save_as, color: Colors.deepPurple),
+            tooltip: "สรุปและบันทึก",
+            onPressed: _messages.length > 1 ? _summarizeAndSaveNote : null, // ถ้ายังไม่คุย ปุ่มจะกดไม่ได้
+          ),
+        ],
+      ),
       body: Column(
         children: [
           // --- ส่วนรายการข้อความ (Chat List) ---

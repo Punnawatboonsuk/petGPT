@@ -31,7 +31,7 @@ class AiService {
         .collection('pets').doc(petId)
         .collection('notes')
         .orderBy('createdAt', descending: true)
-        .limit(3)
+        .limit(5)
         .get();
         
     String notesText = notesQuery.docs.map((e) => "- ${e['title']}: ${e['content']}").join("\n");
@@ -98,6 +98,34 @@ class AiService {
       return response.text;
     } catch (e) {
       return "เกิดข้อผิดพลาด: ${e.toString()}";
+    }
+  }
+  // ฟังก์ชันสรุปบทสนทนา
+  Future<String?> summarizeChat(List<Map<String, dynamic>> messages) async {
+
+    try {
+      // 1. แปลง history ทั้งหมดให้เป็นข้อความยาวๆ string เดียว
+      String chatHistory = messages.map((m) {
+        String role = m['role'] == 'user' ? 'เจ้าของ' : 'AI';
+        return "$role: ${m['text']}";
+      }).join("\n");
+
+      // 2. สร้าง Prompt สั่งให้สรุป
+      final prompt = """
+      จงสรุปบทสนทนาต่อไปนี้ให้เป็น "บันทึกช่วยจำสั้นๆ" สำหรับเจ้าของสัตว์เลี้ยง
+      - จับใจความสำคัญ เช่น อาการ, คำแนะนำ, หรือสิ่งที่ต้องทำ
+      - ความยาวไม่เกิน 3-4 บรรทัด
+      - ใช้ภาษาที่เป็นกันเอง เข้าใจง่าย
+      
+      [บทสนทนา]
+      $chatHistory
+      """;
+
+      // 3. ส่งให้ AI ประมวลผล (ใช้ generateContent เพราะไม่ต้องจำ context ต่อจากนี้)
+      final response = await _model.generateContent([Content.text(prompt)]);
+      return response.text;
+    } catch (e) {
+      return "ไม่สามารถสรุปข้อมูลได้: $e";
     }
   }
 }

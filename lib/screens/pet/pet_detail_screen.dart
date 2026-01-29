@@ -175,6 +175,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                         await collection.add({
                             'title': title,
                             'content': content,
+                            // ignore: deprecated_member_use
                             'color': _noteColors[selectedColorIndex].value,
                             'createdAt': FieldValue.serverTimestamp(),
                           });
@@ -183,6 +184,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                         await collection.doc(noteId).update({
                             'title': title,
                             'content': content,
+                            // ignore: deprecated_member_use
                             'color': _noteColors[selectedColorIndex].value,
                             // ไม่ต้อง update createdAt จะได้รู้ว่าสร้างเมื่อไหร่
                           });
