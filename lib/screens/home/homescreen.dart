@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/auth_service.dart';
 import '../pet/add_pet_screen.dart';
 import '../pet/pet_detail_screen.dart';
+import '../auth/change_password_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
   
@@ -15,39 +16,80 @@ class HomeScreen extends StatelessWidget {
     final authService = AuthService();
 
     return Scaffold(
-      appBar: AppBar(
+     appBar: AppBar(
         title: const Text("สัตว์เลี้ยงของฉัน"),
         centerTitle: true,
-        // 1. ปุ่ม Logout ย้ายมาด้านซ้าย (Leading)
-        leading: IconButton(
-          icon: const Icon(Icons.logout, color: Colors.red),
-          tooltip: 'ออกจากระบบ',
-          onPressed: () async {
-            // ใส่ Dialog ยืนยันก่อนออก เพื่อ UX ที่ดี
-            bool confirm = await showDialog(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('ยืนยัน'),
-                content: const Text('ต้องการออกจากระบบหรือไม่?'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('ยกเลิก'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('ออก'),
-                  ),
-                ],
-              ),
-            ) ?? false;
+        
+        // --- 1. เปลี่ยนจาก IconButton ธรรมดา เป็น PopupMenuButton ---
+        leading: PopupMenuButton<String>(
+          // เปลี่ยนไอคอนเป็นรูปคน หรือรูปเฟือง เพื่อสื่อว่าเป็นเมนูบัญชี
+          icon: const Icon(Icons.account_circle, size: 30, color: Color.fromARGB(255, 70, 174, 77)), 
+          tooltip: 'จัดการบัญชี',
+          
+          // เมื่อเลือกเมนู
+          onSelected: (value) async {
+            if (value == 'change_password') {
+              // ไปหน้าเปลี่ยนรหัสผ่าน
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
+              );
+            } else if (value == 'logout') {
+              // โค้ด Logout เดิม (ย้ายมาไว้ตรงนี้)
+              bool confirm = await showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('ยืนยัน'),
+                  content: const Text('ต้องการออกจากระบบหรือไม่?'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('ยกเลิก')),
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('ออก', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              ) ?? false;
 
-            if (confirm) {
-              await authService.signOut();
+              if (confirm) {
+                await authService.signOut();
+              }
             }
           },
+          
+          // สร้างรายการเมนู
+          itemBuilder: (BuildContext context) {
+            // เช็คว่า User ล็อกอินด้วย Google หรือไม่?
+            // (ถ้าใช้ Google จะไม่มี providerId เป็น 'password' แต่จะเป็น 'google.com')
+            bool isEmailUser = user?.providerData.any((info) => info.providerId == 'password') ?? false;
+
+            return [
+              // 1. เมนูเปลี่ยนรหัส (แสดงเฉพาะคนที่ล็อกอินด้วย Email)
+              if (isEmailUser)
+                const PopupMenuItem(
+                  value: 'change_password',
+                  child: Row(
+                    children: [
+                      Icon(Icons.vpn_key, color: Colors.grey),
+                      SizedBox(width: 8),
+                      Text("เปลี่ยนรหัสผ่าน"),
+                    ],
+                  ),
+                ),
+              
+              // 2. เมนูออกจากระบบ (มีเสมอ)
+              const PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout, color: Colors.red),
+                    SizedBox(width: 8),
+                    Text("ออกจากระบบ"),
+                  ],
+                ),
+              ),
+            ];
+          },
         ),
-        // 2. ปุ่มเพิ่มสัตว์เลี้ยง ย้ายไปด้านขวา (Actions)
+        
+        // --- 2. ส่วน Actions (ปุ่มเพิ่มสัตว์เลี้ยง) เหมือนเดิม ---
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle, size: 30, color: Colors.green),
@@ -59,7 +101,7 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(width: 10), // เว้นระยะขอบขวานิดนึง
+          const SizedBox(width: 10),
         ],
       ),
       
