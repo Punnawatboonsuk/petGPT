@@ -136,4 +136,59 @@ class AiService {
       return "ไม่สามารถสรุปข้อมูลได้: $e";
     }
   }
+  // ฟังก์ชันวิเคราะห์สัตว์เลี้ยงทั้งหมดแล้วแจ้งเตือน (Personalized Reminder)
+  Future<String> getPersonalizedReminder(String uid) async {
+    try {
+      // 1. ดึงข้อมูลสัตว์เลี้ยงทั้งหมด
+      final petsSnapshot = await FirebaseFirestore.instance
+          .collection('users').doc(uid).collection('pets')
+          .get();
+
+      if (petsSnapshot.docs.isEmpty) return "รีบเพิ่มน้องๆ เข้ามานะ AI รอช่วยดูแลอยู่จ้า 🐶🐱";
+
+      // 2. เตรียมข้อมูลสรุปของน้องแต่ละตัว (ชื่อ + น้ำหนัก + โน้ตล่าสุด)
+      String allPetsSummary = "";
+      
+      for (var doc in petsSnapshot.docs) {
+        final data = doc.data();
+        
+        // ดึงโน้ตล่าสุด 1 อัน (เพื่อดูว่ามีอะไรน่าห่วงไหม)
+        final notesSnapshot = await doc.reference.collection('notes')
+            .orderBy('createdAt', descending: true)
+            .limit(1)
+            .get();
+        
+        String lastNote = notesSnapshot.docs.isNotEmpty 
+            ? notesSnapshot.docs.first['title'] + ": " + notesSnapshot.docs.first['content'] 
+            : "ไม่มีบันทึก";
+
+        allPetsSummary += "- ชื่อ: ${data['name']} (${data['species']}), น้ำหนัก: ${data['weight']}กก., โน้ตล่าสุด: $lastNote\n";
+      }
+
+      // 3. สร้าง Prompt สั่ง AI
+      final prompt = """
+      นี่คือรายชื่อสัตว์เลี้ยงและบันทึกล่าสุดของฉัน:
+      $allPetsSummary
+
+      โจทย์:
+      1. วิเคราะห์ข้อมูลสุขภาพ (เช่น น้ำหนัก) และโน้ตล่าสุด
+      2. เลือก "1 ตัว" ที่น่าเป็นห่วงที่สุด หรือควรได้รับความสนใจ
+      3. เขียน "ข้อความเตือนสั้นๆ" (Reminder) ถึงเจ้าของ
+      - เช่น ถ้าน้ำหนักเยอะ ให้เตือนเรื่องลดความอ้วน/เดินเล่น
+      - ถ้าโน้ตบอกว่าป่วย ให้เตือนเรื่องกินยา/หาหมอ
+      - ถ้าปกติทุกคน ให้ชมว่าเลี้ยงดีมาก หรือเตือนเรื่องวัคซีนทั่วไป
+      - ความยาวไม่เกิน 2 บรรทัด
+      - ใส่อารมณ์เป็นห่วงเป็นใย น่ารักๆ
+      - ไม่ต้องเกริ่นนำ ให้ตอบข้อความเตือนมาเลย
+      """;
+
+      // 4. ส่งให้ AI คิด (ใช้ _model ตัวเดิมได้เลยเพราะเรา initialize ใน constructor แล้ว)
+      final response = await _model.generateContent([Content.text(prompt)]);
+      return response.text ?? "ดูแลเด็กๆ ให้แข็งแรงนะค๊าบ 🥰";
+
+    } catch (e) {
+      print("Reminder Error: $e");
+      return "อย่าลืมเช็คสุขภาพน้องๆ ประจำปีด้วยนะครับ 🏥";
+    }
+  }
 }

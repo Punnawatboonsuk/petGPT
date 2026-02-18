@@ -17,25 +17,33 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   // ตัวแปรเก็บ Future ของ Fun Fact (เพื่อไม่ให้โหลดซ้ำตอน Scroll)
+  late Future<String> _reminderFuture;
   late Future<String> _dailyTipFuture;
   final AiService _aiService = AiService(); // เรียกใช้ AI
 
   @override
   void initState() {
     super.initState();
-    // 2. เริ่มต้นโหลดข้อมูลทันทีที่เข้าหน้า Home
-    _dailyTipFuture = _initAIAndGetTip();
+    // โหลดทั้ง 2 อย่างพร้อมกัน
+    _dailyTipFuture = _aiService.getDailyTip();
+    
+    // ต้องส่ง uid ไปด้วย (ถ้า user login แล้ว)
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _reminderFuture = _aiService.getPersonalizedReminder(user.uid);
+    } else {
+      _reminderFuture = Future.value("กรุณาเข้าสู่ระบบ");
+    }
   }
 
-  // ฟังก์ชันเตรียม AI และดึงข้อมูล
-  Future<String> _initAIAndGetTip() async {
-    return await _aiService.getDailyTip();
-  }
-
-  // ฟังก์ชันสำหรับปุ่ม Refresh (เผื่ออยากอ่านเรื่องใหม่)
+  // ฟังก์ชัน Refresh (รีเฟรชทั้งคู่)
   void _refreshTip() {
     setState(() {
       _dailyTipFuture = _aiService.getDailyTip();
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        _reminderFuture = _aiService.getPersonalizedReminder(user.uid);
+      }
     });
   }
 
@@ -126,7 +134,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 // 3. เรียกใช้ Widget AI Tip ตัวใหม่
                 _buildAITipSection(), 
                 
-                const SizedBox(height: 50),
+                const SizedBox(height: 15),
+
+                // 2. อันใหม่ ✅ (เตือนส่วนตัว)
+                _buildReminderSection(),
+                
+                const SizedBox(height: 30),
               ],
             ),
           );
@@ -175,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.purple[100]!),
               boxShadow: [
-                BoxShadow(color: Colors.grey.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 5)),
+                BoxShadow(color: Colors.grey.withValues(), blurRadius: 10, offset: const Offset(0, 5)),
               ],
             ),
             child: FutureBuilder<String>(
@@ -214,6 +227,64 @@ class _HomeScreenState extends State<HomeScreen> {
                       snapshot.data ?? "",
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.indigo, height: 1.5),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _buildReminderSection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.notifications_active, color: Colors.orange), // ไอคอนกระดิ่งเตือน
+              SizedBox(width: 8),
+              Text("AI ช่วยเตือน (Personal)", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.orange[50]!, Colors.white], // สีส้มสื่อถึงการแจ้งเตือน/ความสำคัญ
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.orange[100]!),
+              boxShadow: [
+                BoxShadow(color: Colors.grey.withValues(), blurRadius: 10, offset: const Offset(0, 5)),
+              ],
+            ),
+            child: FutureBuilder<String>(
+              future: _reminderFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Text("AI กำลังเช็คสุขภาพน้องๆ...", style: TextStyle(color: Colors.grey));
+                }
+                if (snapshot.hasError) {
+                  return const Text("ระบบขัดข้องชั่วคราว");
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text("🔔", style: TextStyle(fontSize: 30)),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Text(
+                        snapshot.data ?? "",
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.orange[900], height: 1.4),
+                      ),
                     ),
                   ],
                 );
