@@ -2,13 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/auth_service.dart';
+import '../../services/ai_service.dart'; // อย่าลืม import AI Service
 import '../pet/add_pet_screen.dart';
 import '../pet/pet_detail_screen.dart';
 import '../auth/change_password_screen.dart';
-class HomeScreen extends StatelessWidget {
+
+// 1. เปลี่ยนเป็น StatefulWidget
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-  
- 
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  // ตัวแปรเก็บ Future ของ Fun Fact (เพื่อไม่ให้โหลดซ้ำตอน Scroll)
+  late Future<String> _dailyTipFuture;
+  final AiService _aiService = AiService(); // เรียกใช้ AI
+
+  @override
+  void initState() {
+    super.initState();
+    // 2. เริ่มต้นโหลดข้อมูลทันทีที่เข้าหน้า Home
+    _dailyTipFuture = _initAIAndGetTip();
+  }
+
+  // ฟังก์ชันเตรียม AI และดึงข้อมูล
+  Future<String> _initAIAndGetTip() async {
+    return await _aiService.getDailyTip();
+  }
+
+  // ฟังก์ชันสำหรับปุ่ม Refresh (เผื่ออยากอ่านเรื่องใหม่)
+  void _refreshTip() {
+    setState(() {
+      _dailyTipFuture = _aiService.getDailyTip();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -16,27 +45,19 @@ class HomeScreen extends StatelessWidget {
     final authService = AuthService();
 
     return Scaffold(
-     appBar: AppBar(
+      backgroundColor: Colors.grey[100],
+      appBar: AppBar(
         title: const Text("สัตว์เลี้ยงของฉัน"),
         centerTitle: true,
-        
-        // --- 1. เปลี่ยนจาก IconButton ธรรมดา เป็น PopupMenuButton ---
         leading: PopupMenuButton<String>(
-          // เปลี่ยนไอคอนเป็นรูปคน หรือรูปเฟือง เพื่อสื่อว่าเป็นเมนูบัญชี
-          icon: const Icon(Icons.account_circle, size: 30, color: Color.fromARGB(255, 70, 174, 77)), 
-          tooltip: 'จัดการบัญชี',
-          
-          // เมื่อเลือกเมนู
+          icon: const Icon(Icons.account_circle, size: 30, color: Color.fromARGB(255, 70, 174, 77)),
           onSelected: (value) async {
-            if (value == 'change_password') {
-              // ไปหน้าเปลี่ยนรหัสผ่าน
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
-              );
-            } else if (value == 'logout') {
-              // โค้ด Logout เดิม (ย้ายมาไว้ตรงนี้)
-              bool confirm = await showDialog(
+             // ... (Logic เดิมของ Logout/Change Password) ...
+             if (value == 'change_password') {
+               Navigator.push(context, MaterialPageRoute(builder: (context) => const ChangePasswordScreen()));
+             } else if (value == 'logout') {
+               // ... Dialog Logout เดิม ...
+                bool confirm = await showDialog(
                 context: context,
                 builder: (context) => AlertDialog(
                   title: const Text('ยืนยัน'),
@@ -47,181 +68,234 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ) ?? false;
-
-              if (confirm) {
-                await authService.signOut();
-              }
-            }
+              if (confirm) await authService.signOut();
+             }
           },
-          
-          // สร้างรายการเมนู
-          itemBuilder: (BuildContext context) {
-            // เช็คว่า User ล็อกอินด้วย Google หรือไม่?
-            // (ถ้าใช้ Google จะไม่มี providerId เป็น 'password' แต่จะเป็น 'google.com')
-            bool isEmailUser = user?.providerData.any((info) => info.providerId == 'password') ?? false;
-
-            return [
-              // 1. เมนูเปลี่ยนรหัส (แสดงเฉพาะคนที่ล็อกอินด้วย Email)
-              if (isEmailUser)
-                const PopupMenuItem(
-                  value: 'change_password',
-                  child: Row(
-                    children: [
-                      Icon(Icons.vpn_key, color: Colors.grey),
-                      SizedBox(width: 8),
-                      Text("เปลี่ยนรหัสผ่าน"),
-                    ],
-                  ),
-                ),
-              
-              // 2. เมนูออกจากระบบ (มีเสมอ)
-              const PopupMenuItem(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(Icons.logout, color: Colors.red),
-                    SizedBox(width: 8),
-                    Text("ออกจากระบบ"),
-                  ],
-                ),
-              ),
-            ];
+          itemBuilder: (context) {
+             // ... (Menu Item เดิม) ...
+             bool isEmailUser = user?.providerData.any((info) => info.providerId == 'password') ?? false;
+             return [
+               if (isEmailUser) const PopupMenuItem(value: 'change_password', child: Text("เปลี่ยนรหัสผ่าน")),
+               const PopupMenuItem(value: 'logout', child: Text("ออกจากระบบ")),
+             ];
           },
         ),
-        
-        // --- 2. ส่วน Actions (ปุ่มเพิ่มสัตว์เลี้ยง) เหมือนเดิม ---
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle, size: 30, color: Colors.green),
-            tooltip: 'เพิ่มสัตว์เลี้ยง',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const AddPetScreen()),
-              );
-            },
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AddPetScreen())),
           ),
           const SizedBox(width: 10),
         ],
       ),
       
-      // 3. ส่วนแสดงผล (StreamBuilder)
       body: StreamBuilder<QuerySnapshot>(
-        // เชื่อมต่อกับ Collection 'pets' ของ User คนปัจจุบัน
         stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(user?.uid)
-            .collection('pets')
-            .orderBy('createdAt', descending: true) // เรียงตามเวลาที่สร้าง (ใหม่สุดขึ้นก่อน)
+            .collection('users').doc(user?.uid).collection('pets')
+            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
-          // กรณี 1: กำลังโหลดข้อมูล
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+          
+          final pets = snapshot.data?.docs ?? [];
 
-          // กรณี 2: เกิด Error
-          if (snapshot.hasError) {
-            return Center(child: Text("เกิดข้อผิดพลาด: ${snapshot.error}"));
-          }
+          return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              children: [
+                // ส่วน GridView สัตว์เลี้ยง (เหมือนเดิม)
+                if (pets.isEmpty)
+                   _buildEmptyState()
+                else
+                  GridView.builder(
+                    padding: const EdgeInsets.all(16),
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2, crossAxisSpacing: 16, mainAxisSpacing: 16, childAspectRatio: 0.85,
+                    ),
+                    itemCount: pets.length,
+                    itemBuilder: (context, index) {
+                      var petData = pets[index].data() as Map<String, dynamic>;
+                      return _buildPetCard(context, petData, pets[index].id);
+                    },
+                  ),
 
-          // กรณี 3: โหลดเสร็จแล้ว แต่ไม่มีข้อมูล (ยังไม่เคยเพิ่มสัตว์เลี้ยง)
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.pets, size: 80, color: Colors.grey),
-                  SizedBox(height: 10),
-                  Text("ยังไม่มีสัตว์เลี้ยง", style: TextStyle(fontSize: 18, color: Colors.grey)),
-                  Text("กดปุ่ม + มุมขวาบนเพื่อเพิ่มน้อง", style: TextStyle(color: Colors.grey)),
-                ],
-              ),
-            );
-          }
-
-          // กรณี 4: มีข้อมูล -> แสดงเป็น GridView
-          final pets = snapshot.data!.docs;
-
-          return GridView.builder(
-            padding: const EdgeInsets.all(10),
-            // กำหนดให้แสดงแถวละ 2 บล็อก
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10, // ระยะห่างแนวนอน
-              mainAxisSpacing: 10,  // ระยะห่างแนวตั้ง
-              childAspectRatio: 0.8, // สัดส่วน กว้าง:สูง ของการ์ด (0.8 คือสูงกว่ากว้างนิดหน่อย)
+                const SizedBox(height: 20),
+                
+                // 3. เรียกใช้ Widget AI Tip ตัวใหม่
+                _buildAITipSection(), 
+                
+                const SizedBox(height: 50),
+              ],
             ),
-            itemCount: pets.length,
-            itemBuilder: (context, index) {
-              // ดึงข้อมูลของน้องแต่ละตัวออกมา
-              var petData = pets[index].data() as Map<String, dynamic>;
-              String petId = pets[index].id; // เก็บ ID ไว้ใช้ตอนกดเข้าไปดูรายละเอียด
-              
-              return _buildPetCard(context, petData, petId);
-            },
           );
         },
       ),
     );
   }
 
-  // แยก Widget การ์ดออกมา เพื่อให้โค้ดอ่านง่าย
-  Widget _buildPetCard(BuildContext context, Map<String, dynamic> data, String petId) {
-    return Card(
-      elevation: 4, // ความนูนของการ์ด
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      clipBehavior: Clip.antiAlias, // ตัดขอบรูปให้มนตามการ์ด
-      child: InkWell(
-        // ฟังก์ชันเมื่อกดที่การ์ด
-        onTap: () {
-          Navigator.push(
-           context,
-          MaterialPageRoute(
-        builder: (context) => PetDetailScreen(
-        petId: petId,      // ส่ง ID ไปเพื่อดึง Sub-collection
+  // Widget แสดง Fun Fact จาก AI (ใช้ FutureBuilder)
+  Widget _buildAITipSection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Colors.purple), // เปลี่ยนไอคอนให้ดูเป็น AI
+                  SizedBox(width: 8),
+                  Text("รู้หรือไม่? (by AI)", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                ],
+              ),
+              // ปุ่ม Refresh ขอเรื่องใหม่
+              IconButton(
+                icon: const Icon(Icons.refresh, color: Colors.grey),
+                onPressed: _refreshTip,
+                tooltip: "ขอเรื่องใหม่",
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          
+          // กล่องแสดงข้อความ
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.purple[50]!, Colors.white], // สีม่วงอ่อนสื่อถึง AI
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.purple[100]!),
+              boxShadow: [
+                BoxShadow(color: Colors.grey.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 5)),
+              ],
+            ),
+            child: FutureBuilder<String>(
+              future: _dailyTipFuture, // รอข้อมูลจาก AI
+              builder: (context, snapshot) {
+                // 1. กำลังโหลด (แสดง Shimmer หรือ Loading หมุนๆ)
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Column(
+                    children: const [
+                      CircularProgressIndicator(strokeWidth: 2),
+                      SizedBox(height: 10),
+                      Text("AI กำลังค้นหาเกร็ดความรู้...", style: TextStyle(color: Colors.grey)),
+                    ],
+                  );
+                }
+
+                // 2. ถ้ามี Error หรือไม่มีข้อมูล
+                if (snapshot.hasError) {
+                 
+                  return Container(
+                    padding: const EdgeInsets.all(8),
+                    color: Colors.red[50],
+                    child: Text(
+                      "Error: ${snapshot.error}", 
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  );
+                }
+
+                // 3. แสดงข้อมูลที่ได้จาก AI
+                return Column(
+                  children: [
+                    const Text("💡", style: TextStyle(fontSize: 40)), // ไอคอนหลอดไฟ
+                    const SizedBox(height: 10),
+                    Text(
+                      snapshot.data ?? "",
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.indigo, height: 1.5),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
-    ),
-  );
-},
+    );
+  }
+
+  // ... (ฟังก์ชัน _buildEmptyState และ _buildPetCard ของเดิม ใช้ต่อได้เลย ไม่ต้องแก้) ...
+  Widget _buildEmptyState() {
+     // ... (เหมือนเดิม)
+      return Center(
+      child: Column(
+        children: const [
+          SizedBox(height: 50),
+          Icon(Icons.pets, size: 80, color: Colors.grey),
+          SizedBox(height: 10),
+          Text("ยังไม่มีสัตว์เลี้ยง", style: TextStyle(fontSize: 18, color: Colors.grey)),
+          Text("กดปุ่ม + มุมขวาบนเพื่อเพิ่มน้อง", style: TextStyle(color: Colors.grey)),
+          SizedBox(height: 30),
+        ],
+      ),
+    );
+  }
+  
+  Widget _buildPetCard(BuildContext context, Map<String, dynamic> data, String petId) {
+     // ... (เหมือนเดิม)
+      return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), // ปรับให้มนขึ้น
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          Navigator.push(context, MaterialPageRoute(builder: (context) => PetDetailScreen(petId: petId)));
+        },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ส่วนรูปภาพ (Expanded เพื่อให้กินพื้นที่ส่วนใหญ่)
             Expanded(
               child: data['imageUrl'] != null && data['imageUrl'].isNotEmpty
                   ? Image.network(
                       data['imageUrl'],
-                      fit: BoxFit.cover, // ขยายรูปให้เต็มพื้นที่โดยไม่เสียสัดส่วน
+                      fit: BoxFit.cover,
                       loadingBuilder: (context, child, loadingProgress) {
                         if (loadingProgress == null) return child;
-                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                        return Container(color: Colors.grey[200], child: const Center(child: CircularProgressIndicator(strokeWidth: 2)));
                       },
-                      errorBuilder: (context, error, stackTrace) {
-                        return const Icon(Icons.broken_image, size: 50, color: Colors.grey);
-                      },
+                      errorBuilder: (context, error, stackTrace) => Container(color: Colors.grey[200], child: const Icon(Icons.pets, color: Colors.grey)),
                     )
-                  : const Icon(Icons.pets, size: 50, color: Colors.grey), // กรณีไม่มีรูป
+                  : Container(color: Colors.grey[200], child: const Icon(Icons.pets, size: 50, color: Colors.grey)),
             ),
-            
-            // ส่วนชื่อและข้อมูลย่อ
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               color: Colors.white,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, // จัดชิดซ้าย
                 children: [
                   Text(
                     data['name'] ?? 'ไม่มีชื่อ',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis, // ถ้าชื่อยาวเกินให้ตัด ...
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    "${data['species'] ?? '-'} • ${data['age'] ?? 0} ปี",
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.cake, size: 12, color: Colors.orange[300]),
+                      const SizedBox(width: 4),
+                      Text("${data['age'] ?? 0} ปี", style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                      const Spacer(),
+                      // เพิ่ม Tag เล็กๆ บอกชนิด
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.green[50],
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(data['species'] ?? '', style: TextStyle(fontSize: 10, color: Colors.green[800])),
+                      )
+                    ],
                   ),
                 ],
               ),

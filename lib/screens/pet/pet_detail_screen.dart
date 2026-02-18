@@ -303,86 +303,143 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                 ),
                 
                 // Stream แสดง Note
-                StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('users').doc(user.uid)
-                      .collection('pets').doc(widget.petId)
-                      .collection('notes')
-                      .orderBy('createdAt', descending: true)
-                      .snapshots(),
-                  builder: (context, noteSnapshot) {
-                      if (!noteSnapshot.hasData) return const SizedBox();
-                      final notes = noteSnapshot.data!.docs;
-                      return GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: notes.length,
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2, childAspectRatio: 1.2, crossAxisSpacing: 10, mainAxisSpacing: 10,
-                        ),
-                        itemBuilder: (context, index) {
-  var noteData = notes[index].data() as Map<String, dynamic>;
-  String noteId = notes[index].id; // ดึง ID ของโน้ตมาด้วย
+                // --- Stream แสดง Note (ฉบับปรับปรุง: แบบรายการ Tile) ---
+              StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('users').doc(user.uid)
+                    .collection('pets').doc(widget.petId)
+                    .collection('notes')
+                    .orderBy('createdAt', descending: true)
+                    .snapshots(),
+                builder: (context, noteSnapshot) {
+                  if (!noteSnapshot.hasData) return const SizedBox();
+                  final notes = noteSnapshot.data!.docs;
 
-  return InkWell( // ใช้ InkWell หรือ GestureDetector เพื่อดักจับการกด
-    // 1. กดแตะธรรมดา -> แก้ไข
-    onTap: () {
-      _showNoteDialog(noteId: noteId, currentData: noteData);
-    },
-    // 2. กดค้าง -> ลบ
-    onLongPress: () {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text("ลบโน้ต?"),
-          content: Text("ต้องการลบโน้ต '${noteData['title']}' ใช่หรือไม่?"),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text("ยกเลิก"),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx); // ปิด Dialog ถามก่อน
-                _deleteNote(noteId); // สั่งลบจริง
-              },
-              child: const Text("ลบ", style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        ),
-      );
-    },
-    child: Card(
-      color: Color(noteData['color']),
-      child: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              noteData['title'], 
-              style: const TextStyle(fontWeight: FontWeight.bold),
-              maxLines: 1, 
-              overflow: TextOverflow.ellipsis
-            ),
-            const SizedBox(height: 5),
-            Expanded(
-              child: Text(
-                noteData['content'], 
-                style: const TextStyle(fontSize: 12),
-                overflow: TextOverflow.fade,
-              )
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-},
+                  if (notes.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.0),
+                        child: Text("ยังไม่มีบันทึก กด + เพื่อเพิ่ม", style: TextStyle(color: Colors.grey)),
+                      ),
+                    );
+                  }
+
+                  // เปลี่ยนจาก GridView เป็น ListView
+                  return ListView.separated(
+                    shrinkWrap: true, // สำคัญมาก! เพื่อให้แทรกใน ScrollView ได้
+                    physics: const NeverScrollableScrollPhysics(), // ไม่ให้มันแย่งกัน Scroll กับหน้าหลัก
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: notes.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 8), // ระยะห่างระหว่างบรรทัด
+                    itemBuilder: (context, index) {
+                      var noteData = notes[index].data() as Map<String, dynamic>;
+                      String noteId = notes[index].id;
+                      
+                      // แปลง Timestamp เป็น DateTime เพื่อแสดงผล
+                      DateTime? createdDate;
+                      if (noteData['createdAt'] != null) {
+                        createdDate = (noteData['createdAt'] as Timestamp).toDate();
+                      }
+
+                      // ฟังก์ชันจัดรูปแบบวันที่ง่ายๆ (ไม่ต้องลง package intl เพิ่ม)
+                      String dateStr = "";
+                      if (createdDate != null) {
+                        dateStr = "${createdDate.day}/${createdDate.month}/${createdDate.year + 543}"; // พ.ศ.
+                        // ถ้าอยากได้เวลาด้วยให้เติม: + " ${createdDate.hour}:${createdDate.minute.toString().padLeft(2, '0')}"
+                      }
+
+                      return Dismissible(
+                        // เพิ่มลูกเล่น: ปัดซ้ายเพื่อลบ (Slide to Delete)
+                        key: Key(noteId),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20),
+                          color: Colors.red,
+                          child: const Icon(Icons.delete, color: Colors.white),
+                        ),
+                        confirmDismiss: (direction) async {
+                          return await showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text("ลบโน้ต?"),
+                              content: Text("ต้องการลบ '${noteData['title']}' ใช่หรือไม่?"),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("ยกเลิก")),
+                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("ลบ", style: TextStyle(color: Colors.red))),
+                              ],
+                            ),
+                          );
+                        },
+                        onDismissed: (direction) {
+                          _deleteNote(noteId);
+                        },
+                        child: Card(
+                          elevation: 2,
+                          color: Color(noteData['color']), // สีพื้นหลังตามที่เลือก
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          child: ListTile(
+
+                            dense: true, visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                            // 1. กดเพื่อแก้ไข
+                            onTap: () => _showNoteDialog(noteId: noteId, currentData: noteData),
+                            // 2. กดค้าง (เผื่อไว้ แต่เรามีปัดลบแล้ว)
+                            onLongPress: () {}, 
+                            
+                            // ส่วนไอคอนด้านหน้า (เปลี่ยนตามใจชอบ หรือเอาออกก็ได้)
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.5),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.sticky_note_2, color: Colors.black54),
+                            ),
+
+                            // หัวข้อ
+                            title: Text(
+                              noteData['title'],
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            ),
+
+                            // รายละเอียด + วันที่
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (noteData['content'].toString().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4.0),
+                                    child: Text(
+                                      noteData['content'],
+                                      maxLines: 2, // โชว์แค่ 2 บรรทัดพอ ถ้าอยากอ่านเต็มให้กดเข้าไป
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: Colors.black87.withOpacity(0.7)),
+                                    ),
+                                  ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.access_time, size: 12, color: Colors.black45),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      dateStr.isEmpty ? "เมื่อสักครู่" : dateStr,
+                                      style: const TextStyle(fontSize: 12, color: Colors.black45),
+                                    ),
+                                  ],
+                                )
+                              ],
+                            ),
+                            
+                            // ลูกศรชี้ว่ากดได้
+                            trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.black26),
+                          ),
+                        ),
                       );
-                  },
-                ),
+                    },
+                  );
+                },
+              ),
                 
 
                 const SizedBox(height: 30),
