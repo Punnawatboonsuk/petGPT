@@ -124,11 +124,11 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       decoration: const InputDecoration(labelText: "หัวข้อ", hintText: "เช่น อาหารที่ชอบ"),
                       onChanged: (v) => title = v,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 50),
                     TextFormField(
                       initialValue: content,
                       decoration: const InputDecoration(labelText: "รายละเอียด", border: OutlineInputBorder()),
-                      maxLines: 3,
+                      maxLines: 10,
                       onChanged: (v) => content = v,
                     ),
                     const SizedBox(height: 20),

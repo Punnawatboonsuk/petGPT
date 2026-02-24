@@ -79,7 +79,7 @@ class AiService {
     // เพราะ Constructor จัดการให้ตั้งแต่บรรทัดแรกแล้ว
 
     try {
-      final prompt = "ขอ Fun Fact เกี่ยวกับสัตว์เลี้ยง 1 ข้อ สั้นๆ น่ารักๆ";
+      final prompt = "ขอ Fun Fact เกี่ยวกับสัตว์เลี้ยง 1 ข้อ สั้นๆ น่ารักๆ หรือคำเตือนเล็กๆน้อยๆในการดูแลสัตว์เลี้ยง เช่น วันนี้เปลี่ยนน้ำ เก็บอึรึยังก็ได้";
       
       // เรียกใช้ได้เลย ไม่ต้องมี ! หรือ ?
       final response = await _model.generateContent([Content.text(prompt)]);
