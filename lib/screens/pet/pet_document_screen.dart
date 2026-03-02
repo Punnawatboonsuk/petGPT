@@ -150,6 +150,52 @@ class _PetDocumentsScreenState extends State<PetDocumentsScreen> {
     }
   }
 
+
+  // ฟังก์ชันดูรูปภาพในแอป (ซูมได้)
+  void _viewImageInApp(String imageUrl, String imageName) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent, // พื้นหลังโปร่งใส
+        insetPadding: const EdgeInsets.all(10),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // ตัวแสดงรูปภาพที่สามารถใช้นิ้วซูมเข้า-ออกได้
+            InteractiveViewer(
+              panEnabled: true,
+              minScale: 0.5,
+              maxScale: 4.0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return const Center(child: CircularProgressIndicator(color: Colors.white));
+                  },
+                ),
+              ),
+            ),
+            // ปุ่มกากบาทปิดหน้าต่าง มุมขวาบน
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Container(
+                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -303,33 +349,39 @@ class _PetDocumentsScreenState extends State<PetDocumentsScreen> {
                         );
                       },
                       onDismissed: (_) => _deleteFile(docId),
-                      child: Card(
+                     child: Card(
                         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         child: ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                           
-                          // 💡 ไอคอนด้านหน้า แยกตามประเภทไฟล์
-                          leading: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: fileData['type'] == 'image' ? Colors.orange[50] : Colors.blue[50],
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              fileData['type'] == 'image' ? Icons.image : Icons.picture_as_pdf,
-                              color: fileData['type'] == 'image' ? Colors.orange : Colors.blue,
-                            ),
+                          // 💡 1. ปรับปรุง Leading (รูป Preview เล็กๆ)
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: fileData['type'] == 'image'
+                                // ถ้าเป็นรูป ให้ดึงรูปจากเน็ตมาโชว์ขนาด 50x50
+                                ? Image.network(
+                                    fileData['url'],
+                                    width: 50,
+                                    height: 50,
+                                    fit: BoxFit.cover,
+                                    loadingBuilder: (context, child, loadingProgress) {
+                                      if (loadingProgress == null) return child;
+                                      return Container(width: 50, height: 50, color: Colors.orange[50], child: const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)));
+                                    },
+                                    errorBuilder: (context, error, stackTrace) => Container(width: 50, height: 50, color: Colors.grey[200], child: const Icon(Icons.broken_image, color: Colors.grey)),
+                                  )
+                                // ถ้าเป็นเอกสาร ให้โชว์ไอคอนสีฟ้าตามเดิม
+                                : Container(
+                                    width: 50,
+                                    height: 50,
+                                    decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(8)),
+                                    child: const Icon(Icons.picture_as_pdf, color: Colors.blue),
+                                  ),
                           ),
                           
-                          title: Text(
-                            fileData['name'] ?? 'ไม่มีชื่อไฟล์', 
-                            maxLines: 1, 
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                          title: Text(fileData['name'] ?? 'ไม่มีชื่อไฟล์', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
                           
-                          // 💡 ซับไตเติ้ล: แสดงนามสกุลไฟล์ + วันที่
                           subtitle: Padding(
                             padding: const EdgeInsets.only(top: 4.0),
                             child: Row(
@@ -347,11 +399,18 @@ class _PetDocumentsScreenState extends State<PetDocumentsScreen> {
                             ),
                           ),
                           
-                          // 💡 ลบไอคอนถังขยะออก (เพราะเราใช้ปัดซ้ายแทน) แล้วใส่ไอคอนบอกว่ากดได้แทน
                           trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.black26),
                           
-                          // 💡 Action: กดเปิด, กดค้างเปลี่ยนชื่อ
-                          onTap: () => _openFile(fileData['url']),
+                          // 💡 2. เปลี่ยน Logic การแตะ (แยกรูปภาพ กับ เอกสาร)
+                          onTap: () {
+                            if (fileData['type'] == 'image') {
+                              // ถ้าเป็นรูป -> เปิดดูในแอป
+                              _viewImageInApp(fileData['url'], fileData['name']);
+                            } else {
+                              // ถ้าเป็นเอกสาร -> เปิดผ่าน Browser/แอปอื่นเหมือนเดิม
+                              _openFile(fileData['url']);
+                            }
+                          },
                           onLongPress: () => _renameFile(docId, fileData['name']),
                         ),
                       ),
